@@ -62,6 +62,7 @@ Most rules name what guards them; the rest are review rules.
 - Team emails are plain text with no sender name, and Sheets writes are raw (`tests/workflows/injection-guards.test.ts`).
 - Agent tools take the phone from the trigger, never from the model, and map or remove every field the model shouldn't fill (`tests/workflows/process-message.test.ts`).
 - `notify_team`'s `reason` stays clamped to `unknown_treatment`, `out_of_scope` or `other` (`tests/workflows/process-message.test.ts`).
+- A WhatsApp list's slot rows come only from `check_availability`'s output, never from the reply's text, and a list or buttons past Meta's limits go out as plain text (`tests/nodes/build-interactive-reply.test.ts`).
 - No Code node is hand-written. Each is a pure `run()` in `src/nodes/<name>.ts`, built by `pnpm run build:workflows` (`pnpm run check`).
 - No `$n` in a SQL comment: n8n substitutes it (`pnpm run check`).
 - Postgres nodes are typeVersion 2.8 or later where a parameter can carry free text. The reason is in the architecture doc's design decisions.

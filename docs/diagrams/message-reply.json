@@ -9,7 +9,7 @@
     "column_fit": "spread",
     "viewBox": [
       1000,
-      816
+      854
     ]
   },
   "participants": [
@@ -65,12 +65,12 @@
     },
     {
       "from": 542,
-      "to": 618,
+      "to": 656,
       "label": "9 Reply"
     },
     {
-      "from": 624,
-      "to": 700,
+      "from": 662,
+      "to": 738,
       "label": "10 Mark replied"
     }
   ],
@@ -133,7 +133,7 @@
       "from": "process",
       "to": "entry",
       "y": 506,
-      "label": "checked reply, route",
+      "label": "reply, list or buttons, route",
       "variant": "return"
     },
     {
@@ -141,14 +141,22 @@
       "from": "entry",
       "to": "meta",
       "y": 588,
-      "label": "send (3 tries, 2000 ms)",
+      "label": "list or buttons, else text",
       "variant": "emphasis"
     },
     {
       "id": "message-reply-10",
       "from": "entry",
+      "to": "meta",
+      "y": 626,
+      "label": "refused: same reply as text",
+      "variant": "dashed"
+    },
+    {
+      "id": "message-reply-11",
+      "from": "entry",
       "to": "db",
-      "y": 670,
+      "y": 708,
       "label": "set replied_at"
     }
   ]

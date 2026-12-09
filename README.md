@@ -16,7 +16,7 @@ An n8n WhatsApp assistant that answers a dental studio's questions, books appoin
 ## What it does
 
 - **Answers questions** in English or Spanish from the studio's facts (`business/business.json`), its FAQ prose (`business/knowledge-base.md`), and the system prompt (`prompts/system-prompt.md`), all read at runtime and checked by `tests/content.test.ts`.
-- **`whatsapp-entry`** receives Meta's webhook through the WhatsApp Trigger, which checks the signature. It skips status updates, reactions, and system messages, normalizes `messages[0]` of each change, runs `process-message` once per change, sends the reply (3 tries, 2000 ms apart), and marks `replied_at` only after a send that succeeds.
+- **`whatsapp-entry`** receives Meta's webhook through the WhatsApp Trigger, which checks the signature. It skips status updates, reactions, and system messages, normalizes `messages[0]` of each change, runs `process-message` once per change, sends a plain-text reply (3 tries, 2000 ms apart), and marks `replied_at` only after a send that succeeds.
   - It reads a tapped button or list row as text: the option's title, with its id passed on as `reply_id`.
   - A reply that carries a list or buttons goes out through the Graph API (3 tries, 1000 ms apart). If Meta refuses it, the same reply goes out as plain text instead.
 - **`process-message`** runs every patient message:
