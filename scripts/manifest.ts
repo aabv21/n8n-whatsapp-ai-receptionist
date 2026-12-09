@@ -211,6 +211,12 @@ export const CODE_NODES: readonly CodeNodeEntry[] = [
     why: 'matching dose, medicine, and peso-amount patterns against the listed prices needs loops and regular expressions',
   },
   {
+    file: 'process-message.json',
+    node: 'Build interactive reply',
+    source: 'src/nodes/build-interactive-reply.ts',
+    why: "merging this turn's slots, formatting each row in the reply's language and checking every field against Meta's limits needs loops and one tested function",
+  },
+  {
     file: 'upsert-patient.json',
     node: 'Merge patient fields',
     source: 'src/nodes/merge-patient.ts',

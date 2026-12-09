@@ -33,5 +33,5 @@ test('Mark replied has the successful send as its only input', () => {
       if (branch.some((e) => e.node === 'Mark replied')) edges.push([source, index]);
     });
   }
-  expect(edges).toEqual([['Send WhatsApp reply', 0]]);
+  expect(edges.sort()).toEqual([['Send WhatsApp reply', 0], ['Send interactive reply', 0]]);
 });

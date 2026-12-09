@@ -79,6 +79,21 @@
     },
     {
       "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ {\n  ...$json,\n  reply_id: '',\n  ...($('Receive WhatsApp message').item.json.messages ?? [])\n    .filter((m) => m.id === $json.message_id && ['button_reply', 'list_reply'].includes(m.interactive?.type))\n    .map((m) => ({ type: 'text', text: String(m.interactive[m.interactive.type]?.title ?? ''), reply_id: String(m.interactive[m.interactive.type]?.id ?? '') }))[0]\n} }}",
+        "options": {}
+      },
+      "id": "a0000000-0000-4000-8000-0000000000b1",
+      "name": "Read tapped option",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        660
+      ]
+    },
+    {
+      "parameters": {
         "source": "database",
         "mode": "each",
         "workflowId": {
@@ -95,7 +110,8 @@
             "name": "={{ $json.name }}",
             "type": "={{ $json.type }}",
             "text": "={{ $json.text }}",
-            "received_at": "={{ $json.received_at }}"
+            "received_at": "={{ $json.received_at }}",
+            "reply_id": "={{ $json.reply_id }}"
           },
           "schema": [
             {
@@ -153,6 +169,14 @@
               "required": false,
               "display": true,
               "removed": false
+            },
+            {
+              "id": "reply_id",
+              "displayName": "reply_id",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
             }
           ],
           "matchingColumns": [],
@@ -205,12 +229,79 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "a0000000-0001-4000-8000-0000000a01b1",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ typeof $json.interactive === 'object' && $json.interactive !== null }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a0000000-0000-4000-8000-0000000000b2",
+      "name": "Is the reply interactive",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        920,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v13.0/{{ $('Receive WhatsApp message').item.json.metadata.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', recipient_type: 'individual', to: $('Normalize message').item.json.phone, type: 'interactive', interactive: $json.interactive } }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "a0000000-0000-4000-8000-0000000000b3",
+      "name": "Send interactive reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1160,
+        660
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "cmbCredWhatsApp1",
+          "name": "WhatsApp send"
+        }
+      }
+    },
+    {
+      "parameters": {
         "resource": "message",
         "operation": "send",
         "phoneNumberId": "={{ $('Receive WhatsApp message').item.json.metadata.phone_number_id }}",
         "recipientPhoneNumber": "={{ $('Normalize message').item.json.phone }}",
         "messageType": "text",
-        "textBody": "={{ $json.reply }}"
+        "textBody": "={{ $('Process message').item.json.reply }}"
       },
       "id": "a0000000-0000-4000-8000-000000000006",
       "name": "Send WhatsApp reply",
@@ -270,6 +361,22 @@
         -200,
         -320
       ]
+    },
+    {
+      "parameters": {
+        "width": 1000,
+        "height": 420,
+        "content": "## Buttons and lists\n\"Read tapped option\" turns a tapped reply button or list row (an interactive message of type button_reply or list_reply) into text: its title as the text and its id as reply_id, which process-message turns into a fixed note for the agent. It finds the raw message by id among the trigger item's messages. Any other interactive type keeps type 'other' and gets the non_text reply. A reply that carries an interactive message (built by process-message's \"Build interactive reply\") goes out through \"Send interactive reply\": an HTTP Request to the Graph API, since the WhatsApp node has no interactive type, at v13.0, the version that node calls, with the same WhatsApp credential, 3 tries 1000 ms apart and a 10 s timeout. If Graph still refuses it, the error output sends the same reply as plain text through \"Send WhatsApp reply\", which reads it from \"Process message\", so a refused message reaches the patient once, as text. Every other reply goes out as text.\nNOTE: a response lost after Meta accepted the interactive send can repeat the list or buttons through the retry, or add the text if every try fails. Ceiling: a rare duplicate reply, as with the text send. Upgrade: Never Error with a status-code check, falling back only on a 4xx.",
+        "color": 5
+      },
+      "id": "a0000000-0000-4000-8000-0000000000b4",
+      "name": "Sticky Note1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        400
+      ]
     }
   ],
   "connections": {
@@ -300,6 +407,17 @@
       "main": [
         [
           {
+            "node": "Read tapped option",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read tapped option": {
+      "main": [
+        [
+          {
             "node": "Process message",
             "type": "main",
             "index": 0
@@ -322,12 +440,48 @@
       "main": [
         [
           {
-            "node": "Send WhatsApp reply",
+            "node": "Is the reply interactive",
             "type": "main",
             "index": 0
           }
         ],
         []
+      ]
+    },
+    "Is the reply interactive": {
+      "main": [
+        [
+          {
+            "node": "Send interactive reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send WhatsApp reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send interactive reply": {
+      "main": [
+        [
+          {
+            "node": "Mark replied",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send WhatsApp reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Send WhatsApp reply": {

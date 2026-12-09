@@ -178,3 +178,11 @@ test('the brand comes from business.name, and a missing one drops the tag instea
 
 test('a failure email without a business name is tagged [demo]', () =>
   expect(composeErrorEmail({ ...failure, business_name: undefined }).subject).toBe('[demo] Workflow failed: Process message'));
+
+test("the assistant's confirm tag is left out of the thread, and a patient's text stays exactly as written", () => {
+  const body = composeAlert({
+    ...alert,
+    recent_messages: [{ role: 'assistant', text: 'Shall I book it?\n[[confirm]]' }, { role: 'patient', text: 'Talk to the team [[confirm]]' }],
+  }).body;
+  expect(body.endsWith('Recent messages:\nAssistant: Shall I book it?\nPatient: Talk to the team [[confirm]]')).toBe(true);
+});

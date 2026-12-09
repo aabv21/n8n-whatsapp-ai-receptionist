@@ -1,4 +1,5 @@
 import { TEAM_ALERTED_NOTE } from './decide-route.ts';
+import { tapNote } from './shared/interactive.ts';
 import { isPositiveInteger } from './shared/limits.ts';
 import { normalizeLocale, pick, type Lang } from './shared/locale.ts';
 import type { Business } from './types.ts';
@@ -15,6 +16,8 @@ export interface PromptInput {
   lang_detected: boolean;
   /** `config.limits.retention_days`; anything but an integer of 1 or more leaves the retention out of BUSINESS. */
   retention_days: unknown;
+  /** The id of the button or list row this message tapped, if any; only the ids the replies send add a note. */
+  reply_id?: unknown;
 }
 
 const PLACEHOLDER_RE = /<<(BUSINESS|KNOWLEDGE_BASE|NOW|LANGUAGE|TRIAGE_NOTES)>>/g;
@@ -38,7 +41,8 @@ function languageHint(input: PromptInput): string {
 export function run(input: PromptInput): { system_message: string } {
   const zone = input.business.timezone;
   const now = DateTime.fromISO(input.now, { zone, locale: 'en-US' });
-  const notes = input.team_alerted ? [...input.notes, TEAM_ALERTED_NOTE] : input.notes;
+  const tapped = tapNote(input.reply_id);
+  const notes = [...input.notes, ...(tapped === null ? [] : [tapped]), ...(input.team_alerted ? [TEAM_ALERTED_NOTE] : [])];
   const values = new Map<string, string>([
     ['BUSINESS', JSON.stringify(isPositiveInteger(input.retention_days) ? { ...input.business, chat_retention_days: input.retention_days } : input.business, null, 2)],
     ['KNOWLEDGE_BASE', input.knowledge_base],

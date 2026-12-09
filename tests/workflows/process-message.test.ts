@@ -155,7 +155,7 @@ test("notify_team's reason is one of the three documented values, so the model c
 test('every agent reply goes through the reply check before process-message returns it', () => {
   expect(branches('Collect tool calls')[0]?.map((e) => e.node)).toEqual(['Prepare reply check']);
   expect(incomingEdges('Check reply')).toEqual([['Prepare reply check', 0]]);
-  expect(incomingEdges('Reply from agent')).toEqual([['Check reply', 0]]);
+  expect(incomingEdges('Reply from agent')).toEqual([['Build interactive reply', 0]]);
   expect(CODE_NODES).toContainEqual(expect.objectContaining({ file: 'process-message.json', node: 'Check reply', source: 'src/nodes/check-reply.ts' }));
   expect(node('Prepare reply check')?.parameters.jsonOutput).toContain("reply: $('Did the agent reply').first().json.output");
   const reply = String(node('Reply from agent')?.parameters.jsonOutput);
@@ -168,7 +168,7 @@ test('the generated Check reply node replaces an unlisted price inside a sandbox
   const business = JSON.parse(readFileSync('business/business.json', 'utf8')) as Business;
   const jsCode = `Object.defineProperty = () => ({});\n${String(node('Check reply')?.parameters.jsCode)}`;
   const input = { reply: 'Te lo dejo en $225.000.', flags: { triage_failed: false }, tool_calls: [], business, lang: 'es' };
-  expect(runGenerated(jsCode, input)).toEqual([{ json: { reply: business.replies.price_check.es, flags: { triage_failed: false, reply_replaced: true } } }]);
+  expect(runGenerated(jsCode, input)).toEqual([{ json: { reply: business.replies.price_check.es, flags: { triage_failed: false, reply_replaced: true }, confirm: false } }]);
 });
 
 test("the generated Check reply node keeps this turn's booking confirmation when it replaces a reply", () => {
@@ -179,10 +179,12 @@ test("the generated Check reply node keeps this turn's booking confirmation when
   expect(runGenerated(jsCode, input)).toEqual([{ json: {
     reply: `${business.replies.medical_advice.es}\n\nSu cita quedó agendada: Limpieza dental, el miércoles 4 de noviembre de 2026 a las 9:30 a. m.\nDirección: ${business.address}`,
     flags: { reply_replaced: true },
+    confirm: false,
   } }]);
   expect(runGenerated(jsCode, { ...input, lang: 'en' })).toEqual([{ json: {
     reply: `${business.replies.medical_advice.en}\n\nYour appointment is booked: Dental cleaning on Wednesday, November 4, 2026 at 9:30 AM.\nAddress: ${business.address}`,
     flags: { reply_replaced: true },
+    confirm: false,
   } }]);
 });
 
@@ -369,7 +371,8 @@ const SECTIONS: Record<string, string[]> = {
     'upsert_patient', 'notify_team', 'Did the agent reply',
   ],
   '## Reply check and result': [
-    'Collect tool calls', 'Prepare reply check', 'Check reply', 'Reply from agent', 'Report agent failure', 'Reply with fallback', 'Save route', 'Return result',
+    'Collect tool calls', 'Prepare reply check', 'Check reply', 'Prepare interactive reply', 'Build interactive reply', 'Reply from agent', 'Report agent failure', 'Reply with fallback',
+    'Save route', 'Return result',
   ],
 };
 

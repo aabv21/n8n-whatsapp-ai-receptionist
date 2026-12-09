@@ -17,6 +17,8 @@ An n8n WhatsApp assistant that answers a dental studio's questions, books appoin
 
 - **Answers questions** in English or Spanish from the studio's facts (`business/business.json`), its FAQ prose (`business/knowledge-base.md`), and the system prompt (`prompts/system-prompt.md`), all read at runtime and checked by `tests/content.test.ts`.
 - **`whatsapp-entry`** receives Meta's webhook through the WhatsApp Trigger, which checks the signature. It skips status updates, reactions, and system messages, normalizes `messages[0]` of each change, runs `process-message` once per change, sends the reply (3 tries, 2000 ms apart), and marks `replied_at` only after a send that succeeds.
+  - It reads a tapped button or list row as text: the option's title, with its id passed on as `reply_id`.
+  - A reply that carries a list or buttons goes out through the Graph API (3 tries, 1000 ms apart). If Meta refuses it, the same reply goes out as plain text instead.
 - **`process-message`** runs every patient message:
   - It records the message first, so a repeated `message_id` answers `duplicate`.
   - It resolves the reply language, answers non-text with a fixed reply and alerts the team about it, and rate-limits a phone past `config.limits.max_messages_per_window`.
@@ -24,6 +26,7 @@ An n8n WhatsApp assistant that answers a dental studio's questions, books appoin
   - A patient's first message gets a short greeting that says the assistant is automated, names what it can help with, and states how long the clinic keeps the chat (`config.limits.retention_days`).
   - Every other route reaches the agent: Claude Haiku 5.5 with Postgres chat memory and seven tools that take the phone from the message, never from the model.
   - `Check reply` replaces a reply that gives a dose or quotes an unlisted price. A failed agent run alerts the team and sends a fixed apology.
+  - `Build interactive reply` turns an agent reply into WhatsApp buttons or a list where one fits: a list of the slots `check_availability` returned after the turn's last booking or change attempt, each row built from the tool's own output and never from the reply's text, or **Confirm**, **Change** and **Talk to the team** buttons when the agent ended a confirmation question with the prompt's tag, which `Check reply` removes before its checks, so they read exactly the text that is sent. Labels follow the patient's language. A tapped option's id gives the agent a fixed note, such as the exact slot.
   - After a handoff, the assistant stays out of the conversation for `config.limits.handoff_pause_hours`: the first new message gets one fixed line and one re-alert, and later ones get no reply. Each paused message is first checked for an emergency with Jev's emergency question alone: a hit gets the fixed urgent reply with the emergency phone and an emergency alert.
   - A side call that throws, such as an alert, never costs the patient a reply.
 - **`triage-message`** asks TypeSafe's Jev five yes/no questions, or only the emergency one when `emergency_only` is true (the handoff pause), and applies `config.triage.thresholds`. It fails open: a Jev error or an incomplete answer returns `route: "agent"` with `flags.triage_failed: true`.
@@ -168,6 +171,7 @@ Pulling this version into a checkout that already has a `config/config.json`, a 
 | `slot-taken` | Asks for a slot that another patient holds. | The second booking is refused, and the reply offers another time without saying it's booked. |
 | `suppressed-alert` | Asks about implants, then asks about implants again. | The first `notify_team` call alerts the team; the second has the same reason, so the per-reason cooldown suppresses it, and the reply says the team already has the question. |
 | `first-message` | Opens with "Hola". | The reply greets as an automated assistant, names prices, opening hours and booking, and states the 30-day retention. |
+| `tap-a-slot` | Asks for a cleaning next Thursday, taps the first row of the list, then taps Confirm. | A list of the offered slots, then the three confirmation buttons and no booking yet, then one booking quoting 120.000. |
 | `--tool-failure` | Two scenarios (`pnpm run scenarios -- --tool-failure`): availability while `config.google.calendar_id` points at an invalid calendar, and a new patient while `config.google.patients_sheet_id` points at an invalid sheet. | `calendar_unavailable` and `sheets_unavailable`, each with `team_notified: true`; the config is restored after each. |
 
 Offline, with no Anthropic key, every conversation reports `FAIL` with route `fallback`, which is the expected result there. `pnpm run scenarios -- --triage` prints the triage accuracy table; `--only <id>` runs one conversation.
@@ -280,6 +284,12 @@ docker compose exec -T postgres psql -U "$POSTGRES_USER" -d n8n -c 'SELECT e.id,
     6. `find-patient` shows `status` `"cancelled"` and `last_appointment` `""`. After step 3, `find-patient` shows `last_appointment` equal to the 10:15 start.
     7. A cancel of an event already deleted in Google Calendar: book again, delete that event by hand in Google Calendar, then send the `cancel` call. Expect no team alert. If it does alert, the 404/410 match did not fire for that error text and the alert is the safe fallback; record the run's exact `error` text.
     8. Then `node scripts/dev-call.ts cleanup '{"phone_prefix":"5700000000"}'`.
+31. **Buttons and lists:** `pnpm run scenarios -- --only tap-a-slot` prints `PASS`. Then, **Manual action** from a verified recipient phone, once in English and once in Spanish:
+    1. Ask for a dental cleaning next Thursday. The reply names the times and carries a **See times** button (**Ver horarios**) that opens one row per offered slot, titled like `Thu, Dec 10, 8:00 AM` (`jue 10 dic, 8:00 a. m.`) with the full date under it.
+    2. Tap a row. The reply asks to confirm that day and time, with **Confirm**, **Change** and **Talk to the team** buttons (**Confirmar**, **Cambiar**, **Hablar con el equipo**), and no `[[confirm]]` anywhere in the text.
+    3. Tap **Confirm**: the booking appears in Calendar at the tapped time. On a later confirmation question, tap **Talk to the team**: route `handoff` and a team alert whose thread shows no `[[confirm]]`.
+    4. Delete those bookings in Google Calendar by hand; the phone is outside the test prefix that `cleanup` deletes.
+32. **Plain-text fallback for a refused interactive message:** **Manual action:** in the n8n editor, open `WhatsApp entry`, change `Send interactive reply`'s JSON body from `type: 'interactive'` to `type: 'interactive_refused'`, then save and publish it. From the phone, ask for next Thursday's times: exactly one reply arrives, as plain text with the same wording and no list, and the execution shows `Send interactive reply`'s error output reaching `Send WhatsApp reply` and then `Mark replied`. Restore the workflow with `pnpm run setup`, and delete any booking by hand.
 
 ## Cost per message
 
@@ -335,9 +345,13 @@ Return with `docker compose -f compose.yaml -f compose.queue.yaml down && docker
 - Tool calls per message have no cap: `maxIterations: 6` bounds the agent's turns, not the calls within one.
 - The upcoming-booking limit counts only events the assistant booked; an event staff create or edit by hand isn't counted.
 - `replied_at` and the Patients sheet write have limits the [architecture doc](docs/architecture.md#known-limits-of-the-current-design) owns: a send is marked when Meta accepts it, and a booking doesn't check the sheet write.
+- Buttons under a confirmation question depend on the agent ending it with a tag; a question without one goes out as plain text, and a tag anywhere but the very end is shown to the patient as written.
+- A list holds at most 10 slots, and a reply over 1,024 characters goes out as plain text instead of a list or buttons.
+- A response lost after Meta accepted an interactive send can repeat the list or buttons through the retry, or add the same reply as text if every try fails.
+- A tap on an older list or button set reads as a new choice: a row as a pick of that slot, which the booking rules still check, and a **Confirm** as a yes to the latest question. A cancel still needs `confirmed`, the patient's own appointment and the 24-hour rule.
 - The team can't end a handoff pause early; it lifts after `handoff_pause_hours`.
 - During a handoff pause every message costs one extra Jev call, the emergency question, and anything else a paused patient writes after the first reply reaches the team only if someone reads Postgres. [The cooldown rules](docs/architecture.md#what-happens-when-something-fails) say what holds an alert back.
-- Scope: no appointment reminders, text messages only (a voice note or photo gets a fixed reply), one calendar, and one appointment length for every service.
+- Scope: no appointment reminders, text messages and taps on the assistant's own buttons and lists only (a voice note or photo gets a fixed reply), one calendar, and one appointment length for every service.
 - Retention covers Postgres only; the Patients sheet and Calendar keep their data until staff delete it.
 
 ## License
