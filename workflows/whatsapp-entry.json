@@ -115,8 +115,22 @@
     },
     {
       "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "a0000000-0000-4000-8000-00000000000b",
+      "name": "Loop over messages",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        620,
+        300
+      ]
+    },
+    {
+      "parameters": {
         "mode": "raw",
-        "jsonOutput": "={{ {\n  channel: 'whatsapp',\n  message_id: $json.message.id,\n  phone: $json.message.from,\n  name: ($json.contacts ?? []).find((c) => c.wa_id === $json.message.from)?.profile?.name ?? null,\n  type: $json.message.type === 'text' ? 'text' : 'other',\n  text: $json.message.text?.body ?? '',\n  received_at: DateTime.fromSeconds(Number($json.message.timestamp)).toISO()\n} }}",
+        "jsonOutput": "={{ {\n  channel: 'whatsapp',\n  message_id: $json.message.id,\n  phone: $json.message.from,\n  phone_number_id: $json.metadata.phone_number_id,\n  name: ($json.contacts ?? []).find((c) => c.wa_id === $json.message.from)?.profile?.name ?? null,\n  type: $json.message.type === 'text' ? 'text' : 'other',\n  text: $json.message.text?.body ?? '',\n  received_at: DateTime.fromSeconds(Number($json.message.timestamp)).toISO()\n} }}",
         "options": {}
       },
       "id": "a0000000-0000-4000-8000-000000000003",
@@ -124,7 +138,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        620,
+        860,
         300
       ]
     },
@@ -216,9 +230,10 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.4,
       "position": [
-        860,
+        1100,
         300
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -250,7 +265,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
       "position": [
-        1100,
+        1340,
         300
       ]
     },
@@ -258,7 +273,7 @@
       "parameters": {
         "resource": "message",
         "operation": "send",
-        "phoneNumberId": "={{ $('Receive WhatsApp message').item.json.metadata.phone_number_id }}",
+        "phoneNumberId": "={{ $('Normalize message').item.json.phone_number_id }}",
         "recipientPhoneNumber": "={{ $('Normalize message').item.json.phone }}",
         "messageType": "text",
         "textBody": "={{ $json.reply }}"
@@ -268,7 +283,7 @@
       "type": "n8n-nodes-base.whatsApp",
       "typeVersion": 1.1,
       "position": [
-        1340,
+        1580,
         300
       ],
       "retryOnFail": true,
@@ -279,7 +294,8 @@
           "id": "cmbCredWhatsApp1",
           "name": "WhatsApp send"
         }
-      }
+      },
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -294,7 +310,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
       "position": [
-        1580,
+        1820,
         300
       ],
       "retryOnFail": true,
@@ -309,9 +325,82 @@
     },
     {
       "parameters": {
-        "width": 1760,
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cmbNotifyTeam001"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "reason": "tool_failure",
+            "phone": "={{ $('Normalize message').item.json.phone }}",
+            "name": "={{ $('Normalize message').item.json.name }}",
+            "message_id": "={{ $('Normalize message').item.json.message_id }}",
+            "summary": "=whatsapp_entry: {{ $json.error?.message ?? $json.error ?? 'a message failed before its reply was sent' }}"
+          },
+          "schema": [
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "a0000000-0000-4000-8000-00000000000c",
+      "name": "Alert failed message",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1580,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "width": 2300,
         "height": 380,
-        "content": "## WhatsApp entry\nThe trigger's \"Receive Message Status Updates\" option receives none, so a status callback (sent/delivered/read/failed) starts no execution. Meta batches several messages into one change under load, and several changes into one call. \"Has messages\" stops an item with no messages array. \"Split messages\" turns every message of a change into its own item, in arrival order, and keeps the change's contacts block. \"Is there a message\" then stops a reaction or a system message (e.g. a changed number): no reply, nothing recorded. \"Process message\" runs in mode each: one process-message run per message, one after the other, and the dedupe row is per message id. A real message is normalized into process-message's contract: channel 'whatsapp', the Unix-seconds timestamp as an ISO string via Luxon, name looked up in the contacts block by the sender's wa_id (null when WhatsApp sent none), and text '' with type 'other' for anything but plain text. process-message does everything else. A null reply (a duplicate or a rate-limited silence) sends nothing and leaves replied_at NULL; only a send that succeeds reaches \"Mark replied\", so replied_at means Meta accepted the send, not that the patient's device got it. \"Send WhatsApp reply\" uses 3 tries, 2000 ms apart, a fixed exception to the usual 1000 ms wait.\nNOTE: when process-message throws, the execution fails into the error workflow, which emails the team, and the patient gets no reply. Ceiling: no reply during a Postgres or n8n outage. Upgrade: an error output that alerts and sends technical_issue_retry."
+        "content": "## WhatsApp entry\nThe trigger's \"Receive Message Status Updates\" option receives none, so a status callback (sent/delivered/read/failed) starts no execution. Meta batches several messages into one change under load, and several changes into one call. \"Has messages\" stops an item with no messages array. \"Split messages\" turns every message of a change into its own item, in arrival order, and keeps the change's contacts block. \"Is there a message\" then stops a reaction or a system message (e.g. a changed number): no reply, nothing recorded. \"Loop over messages\" (batch size 1) then handles one message at a time, end to end: process-message, the send and \"Mark replied\" finish before the next message starts, so replies go out in arrival order and a send retry resends only that message's own reply. A message whose process-message run or send fails takes the error output to \"Alert failed message\" (a tool_failure alert, like any failure today) and the loop moves on, so one failure never silences its siblings. A real message is normalized into process-message's contract: channel 'whatsapp', the Unix-seconds timestamp as an ISO string via Luxon, name looked up in the contacts block by the sender's wa_id (null when WhatsApp sent none), and text '' with type 'other' for anything but plain text. process-message does everything else. A null reply (a duplicate or a rate-limited silence) sends nothing and leaves replied_at NULL; only a send that succeeds reaches \"Mark replied\", so replied_at means Meta accepted the send, not that the patient's device got it. \"Send WhatsApp reply\" uses 3 tries, 2000 ms apart, a fixed exception to the usual 1000 ms wait.\nNOTE: when process-message or the send fails for a message, \"Alert failed message\" emails the team a tool_failure alert and the patient gets no reply to that message. Ceiling: no reply during a Postgres or n8n outage, and a failure of the alert itself, or of \"Mark replied\" after its 3 tries (the reply already went out, so replied_at stays NULL), fails the execution into the error workflow, which stops the rest of the batch. Upgrade: send technical_issue_retry from the error path."
       },
       "id": "a0000000-0000-4000-8000-000000000008",
       "name": "Sticky Note",
@@ -354,6 +443,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Alert failed message",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -366,7 +462,13 @@
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "Loop over messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Send WhatsApp reply": {
@@ -374,6 +476,13 @@
         [
           {
             "node": "Mark replied",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert failed message",
             "type": "main",
             "index": 0
           }
@@ -407,12 +516,46 @@
       "main": [
         [
           {
-            "node": "Normalize message",
+            "node": "Loop over messages",
             "type": "main",
             "index": 0
           }
         ],
         []
+      ]
+    },
+    "Loop over messages": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Normalize message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark replied": {
+      "main": [
+        [
+          {
+            "node": "Loop over messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert failed message": {
+      "main": [
+        [
+          {
+            "node": "Loop over messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

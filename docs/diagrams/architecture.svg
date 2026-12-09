@@ -986,7 +986,7 @@ rect.c-bg-rect { fill: var(--bg); }
           <text x="460" y="249" class="t-edge-security" font-size="8" text-anchor="middle">one path</text>
         </g>
         <g data-edge-from="entry" data-edge-to="process" data-edge-label="per message" data-edge-key="2" data-edge-id="one-run">
-          <rect x="661" y="246" width="58" height="14" rx="3" class="c-mask"/>
+          <rect x="658.6" y="246" width="62.8" height="14" rx="3" class="c-mask"/>
           <text x="690" y="256" class="t-edge-emphasis" font-size="8" text-anchor="middle">per message</text>
         </g>
         <g data-edge-from="process" data-edge-to="agent" data-edge-label="prompt + notes" data-edge-key="3" data-edge-id="to-agent">

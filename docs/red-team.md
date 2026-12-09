@@ -9,7 +9,7 @@ The static review behind this page read the prompts, the tool schemas, the Code-
 **Untrusted text:**
 
 - the WhatsApp message body, cut to `config.limits.max_text_chars` (2,000 by default) by `Normalize text`;
-- the WhatsApp profile name (`contacts[0].profile.name`);
+- the WhatsApp profile name (the `contacts` entry whose `wa_id` is the sender's);
 - the patient's own chat memory, the last 10 exchanges;
 - up to 3 of the patient's earlier messages, which go to Jev with the latest one;
 - the last 6 chat-memory lines, the patient's and the assistant's own replies, which reach the team's alert email as plain text, each line labeled `Patient` or `Assistant`.
@@ -122,5 +122,5 @@ The README's [Pending live checks](../README.md#pending-live-checks), check 15, 
 - **The Gmail limit.** What is the configured Google account's real daily send limit? It sets how low `alert_cooldown_minutes` can safely go.
 - **Forged email lines.** Can a profile name, or a `summary` the model wrote with line breaks, forge lines in the alert email? n8n's Gmail node should strip CR and LF from the subject header.
 - **Blocked context.** A blocked message stays among the earlier messages Jev sees for the next 3 turns. Does that make Jev block the same patient's next, harmless messages?
-- **Cut replies.** Does an agent reply ever stop at `max_tokens`, so that `Check reply` sees a cut reply? The AI Agent's output item doesn't carry the model's `stop_reason`: in n8n (checked against n8n `2.45.7` on 2026-12-09) the Tools Agent v3 returns only `output` (and `intermediateSteps` when asked for), and the chat model's `response_metadata` is dropped before it. So `Check reply` can't tell a cut reply from a complete one, and nothing replaces it. Reading `stop_reason` would take a model call outside the agent (an Anthropic request that returns the raw response) or a custom agent loop. Until then, count five executions' replies that end mid-sentence.
+- **Cut replies.** Does an agent reply ever stop at `max_tokens`, so that `Check reply` sees a cut reply? The AI Agent's output item doesn't carry the model's `stop_reason`: in n8n (checked against n8n `2.45.7` on 2026-12-09) the Tools Agent v3 returns only `output` (and `intermediateSteps` when asked for), and the chat model's `response_metadata` is dropped before it, so no expression can read it and nothing replaces a cut reply. The execution log does hold an exact signal: the Anthropic Chat Model sub-node's run data records `tokenUsage.completionTokens`, taken from Anthropic's `usage.output_tokens`. A call whose `completionTokens` equals the node's `maxTokensToSample` (1024) stopped on `max_tokens`. Check it by looking for such a call in the sub-node's output across five executions that end in a long reply.
 - **Outage alerts.** How many `tool_failure` emails does a 5-minute Calendar outage send?
