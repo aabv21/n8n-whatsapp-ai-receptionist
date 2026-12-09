@@ -16,7 +16,7 @@ An n8n WhatsApp assistant that answers a dental studio's questions, books appoin
 ## What it does
 
 - **Answers questions** in English or Spanish from the studio's facts (`business/business.json`), its FAQ prose (`business/knowledge-base.md`), and the system prompt (`prompts/system-prompt.md`), all read at runtime and checked by `tests/content.test.ts`.
-- **`whatsapp-entry`** receives Meta's webhook through the WhatsApp Trigger, which checks the signature. It skips status updates, reactions, and system messages, normalizes `messages[0]` of each change, runs `process-message` once per change, sends the reply (3 tries, 2000 ms apart), and marks `replied_at` only after a send that succeeds.
+- **`whatsapp-entry`** receives Meta's webhook through the WhatsApp Trigger, which checks the signature. It skips status updates, reactions, and system messages, splits every change's `messages` into one item each (a batched webhook loses none), normalizes each with its sender's name from the change's `contacts`, runs `process-message` once per message, in arrival order, sends the reply (3 tries, 2000 ms apart), and marks `replied_at` only after a send that succeeds.
 - **`process-message`** runs every patient message:
   - It records the message first, so a repeated `message_id` answers `duplicate`.
   - It resolves the reply language, answers non-text with a fixed reply and alerts the team about it, and rate-limits a phone past `config.limits.max_messages_per_window`.
@@ -29,7 +29,7 @@ An n8n WhatsApp assistant that answers a dental studio's questions, books appoin
 - **`triage-message`** asks TypeSafe's Jev five yes/no questions, or only the emergency one when `emergency_only` is true (the handoff pause), and applies `config.triage.thresholds`. It fails open: a Jev error or an incomplete answer returns `route: "agent"` with `flags.triage_failed: true`.
 - **`check-availability`** offers up to 3 free slots on one day from the opening hours, minimum notice, and Calendar's busy events. An invalid, past, closed, or too-far date (past `config.limits.max_booking_days_ahead`) is refused before any Calendar call, and on the last day inside that horizon it offers only slots `book-appointment` would accept.
 - **`book-appointment`** validates the service, date, time, hours, slot grid, notice, and booking horizon offline, counts the phone's upcoming bookings against `config.limits.max_upcoming_bookings`, re-checks the exact slot, creates the event, and upserts the patient as `booked` with the trimmed phone and name the event uses.
-- **`change-appointment`** lists, cancels or moves the appointments the assistant booked for the sender's phone. It matches an event only when its description holds exactly that phone line and the assistant's booking line, so an appointment staff made by hand, or one for another phone, is never touched. A move passes the same hours, slot-grid, notice and horizon checks as a new booking and re-reads the new slot first. A change within `business.change_notice_hours` of the appointment returns `too_late_to_change`. A cancel marks the patient `cancelled` and clears their last appointment, unless they hold another upcoming one, in which case they stay `booked` with that appointment as the last; a delete whose retry finds the event already gone (404 or 410) counts as cancelled. A move keeps them `booked`.
+- **`change-appointment`** lists, cancels or moves the appointments the assistant booked for the sender's phone. It matches an event only when its description holds exactly that phone line and the assistant's booking line, so an appointment staff made by hand, or one for another phone, is never touched. A move passes the same hours, slot-grid, notice and horizon checks as a new booking and re-reads the new slot first. A change within `business.change_notice_hours` of the appointment returns `too_late_to_change`. A cancel needs the agent's `confirmed` input to be `true`, which the prompt allows only after the patient explicitly said yes to cancelling that appointment; without it the tool returns `not_confirmed` and touches nothing. A cancel marks the patient `cancelled` and clears their last appointment, unless they hold another upcoming one, in which case they stay `booked` with that appointment as the last; a delete whose retry finds the event already gone (404 or 410) counts as cancelled. A move keeps them `booked`.
 - **`upsert-patient`** merges the patient's row in the Patients sheet by phone. A missing, blank, or whitespace-only field keeps the stored value, an `inquiry` never downgrades a stored status, `last_contact` is today in `business.timezone`, and every value is written raw.
 - **`notify-team`** emails the team a plain-text alert in `config.team_locale`'s language, at most once per phone and reason per `config.limits.alert_cooldown_minutes`; [the architecture doc](docs/architecture.md#what-happens-when-something-fails) has the exceptions. Without a valid `alert_cooldown_minutes`, alerts still send without the same-reason cooldown (the emergency dedupe and the hourly cap still apply), and each one carries a line naming the setting.
 - **`load-context`** reads the four mounted files into one item. A missing file fails its read and the calling run, so it shows in the executions list instead of answering with no context.
@@ -275,11 +275,21 @@ docker compose exec -T postgres psql -U "$POSTGRES_USER" -d n8n -c 'SELECT e.id,
     1. `book-appointment` for next Wednesday at `09:30`.
     2. `change-appointment` with `{"action":"list","phone":"570000000001"}` lists it.
     3. `change-appointment` with `{"action":"reschedule","phone":"570000000001","date":"<next Wednesday>","time":"09:30","new_date":"<next Wednesday>","new_time":"10:15"}` returns `"ok":true`, and Calendar shows 10:15.
-    4. `{"action":"cancel","phone":"570000000001","date":"<next Wednesday>","time":"10:15"}` returns `"ok":true`.
+    4. `{"action":"cancel","phone":"570000000001","date":"<next Wednesday>","time":"10:15"}` returns `{"ok":false,"reason":"not_confirmed"}` and Calendar still shows 10:15. The same call with `"confirmed":true` returns `"ok":true`.
     5. `list` returns `"appointments":[]`.
     6. `find-patient` shows `status` `"cancelled"` and `last_appointment` `""`. After step 3, `find-patient` shows `last_appointment` equal to the 10:15 start.
-    7. A cancel of an event already deleted in Google Calendar: book again, delete that event by hand in Google Calendar, then send the `cancel` call. Expect no team alert. If it does alert, the 404/410 match did not fire for that error text and the alert is the safe fallback; record the run's exact `error` text.
+    7. A cancel of an event already deleted in Google Calendar: book again, delete that event by hand in Google Calendar, then send the `cancel` call with `"confirmed":true`. Expect no team alert. If it does alert, the 404/410 match did not fire for that error text and the alert is the safe fallback; record the run's exact `error` text.
     8. Then `node scripts/dev-call.ts cleanup '{"phone_prefix":"5700000000"}'`.
+31. **A batched webhook:** the trigger checks the signature, so sign a body that holds two messages from one sender and send it to the local webhook (the replies go to a made-up recipient and fail at Meta, which is expected):
+
+    ```sh
+    body='{"object":"whatsapp_business_account","entry":[{"id":"1","changes":[{"field":"messages","value":{"messaging_product":"whatsapp","metadata":{"display_phone_number":"15550000000","phone_number_id":"5700000099"},"contacts":[{"profile":{"name":"Batch Tester"},"wa_id":"5700000010"}],"messages":[{"from":"5700000010","id":"live-batch-1","timestamp":"1767225600","type":"text","text":{"body":"Hola"}},{"from":"5700000010","id":"live-batch-2","timestamp":"1767225601","type":"text","text":{"body":"Cuanto cuesta una limpieza?"}}]}}]}]}'
+    sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$META_APP_SECRET" | sed 's/^.* //')
+    curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -H "X-Hub-Signature-256: sha256=$sig" -d "$body" http://localhost:5678/webhook/a0000000-aaaa-4bbb-8ccc-000000000001/webhook
+    ```
+
+    - It prints `200`. After 15 s, `docker compose exec -T postgres psql -U "$POSTGRES_USER" -d app -c "SELECT message_id, phone, route FROM inbound_messages WHERE message_id LIKE 'live-batch-%' ORDER BY received_at"` lists both `live-batch-1` and `live-batch-2`, in that order, and the executions query shows one `Process message` run per message under the `WhatsApp entry` run.
+    - Then `node scripts/dev-call.ts cleanup '{"phone_prefix":"5700000000"}'`.
 
 ## Cost per message
 
@@ -329,7 +339,6 @@ Return with `docker compose -f compose.yaml -f compose.queue.yaml down && docker
 - All of Meta's deliveries share the tunnel's per-IP rate-limit bucket, so above 60 a minute Meta's own deliveries get 429 and are retried.
 - Unpublish the dev harness in production.
 - Cancel and reschedule find only appointments the assistant booked; one made by phone goes to the team.
-- Only `messages[0]` of each WhatsApp change is read.
 - The reply check is a pattern check, not a classifier.
 - `Create calendar event` retries without a client-supplied event ID, so a create that succeeded but returned an error can leave a second event.
 - Tool calls per message have no cap: `maxIterations: 6` bounds the agent's turns, not the calls within one.

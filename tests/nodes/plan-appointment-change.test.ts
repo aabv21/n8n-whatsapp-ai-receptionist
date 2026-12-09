@@ -18,6 +18,7 @@ const base: ChangeInput = {
   time: '09:30',
   new_date: '',
   new_time: '',
+  confirmed: true,
   now: '2026-11-03T15:00:00-05:00',
   business,
   max_booking_days_ahead: 60,
@@ -170,6 +171,7 @@ test('CHANGE_REASONS lists exactly the reasons run() returns', () => {
   const moves = { action: 'reschedule', new_date: '2026-11-06', new_time: '11:00' };
   const tries: Partial<ChangeInput>[] = [
     { action: 'x' },
+    { confirmed: false },
     { date: '' },
     { time: '9:30' },
     { ...moves, new_date: '2026-11-08' },
@@ -200,4 +202,18 @@ test('a missing or invalid change_notice_hours fails with a fixed message instea
   for (const bad of [undefined, 0, -1, 2.5, '24']) {
     expect(() => call({ business: { ...business, change_notice_hours: bad as unknown as number } })).toThrow('change_notice_hours must be an integer of 1 or more');
   }
+});
+
+test('a cancel without confirmed true is refused as not_confirmed, before Calendar is read and whatever the appointment', () => {
+  for (const confirmed of [false, undefined, 'true', 1, null] as unknown[]) {
+    expect(call({ confirmed } as Partial<ChangeInput>)).toEqual({ ok: false, reason: 'not_confirmed' });
+    expect(call({ confirmed, events: null } as Partial<ChangeInput>)).toEqual({ ok: false, reason: 'not_confirmed' });
+  }
+  expect(call({ confirmed: false, date: '2030-01-01' })).toEqual({ ok: false, reason: 'not_confirmed' });
+  expect(call({ confirmed: true })).toMatchObject({ ok: true, action: 'cancel', event_id: 'e1' });
+});
+
+test('confirmed gates only cancel: list and reschedule behave as before without it', () => {
+  expect(call({ action: 'list', confirmed: false })).toMatchObject({ ok: true, action: 'list' });
+  expect(call({ action: 'reschedule', new_date: '2026-11-06', new_time: '11:00', confirmed: false })).toMatchObject({ ok: true, action: 'reschedule' });
 });

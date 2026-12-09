@@ -1968,6 +1968,14 @@
               "required": false,
               "display": true,
               "removed": false
+            },
+            {
+              "id": "confirmed",
+              "displayName": "confirmed",
+              "type": "boolean",
+              "required": false,
+              "display": true,
+              "removed": true
             }
           ],
           "matchingColumns": [],
@@ -1986,7 +1994,7 @@
     },
     {
       "parameters": {
-        "description": "Cancel one of this patient's upcoming appointments. Call it only after the patient has confirmed which appointment to cancel.",
+        "description": "Cancel one of this patient's upcoming appointments. Call it only after you have named the appointment (its day and time) and the patient has explicitly said yes to cancelling that one. Without confirmed true the tool refuses.",
         "workflowId": {
           "__rl": true,
           "mode": "id",
@@ -2000,7 +2008,8 @@
             "date": "={{ $fromAI('date', 'The current day of the appointment, as YYYY-MM-DD', 'string') }}",
             "time": "={{ $fromAI('time', 'The current start time of the appointment, as 24-hour HH:mm', 'string') }}",
             "new_date": "",
-            "new_time": ""
+            "new_time": "",
+            "confirmed": "={{ $fromAI('confirmed', 'True only if the patient has explicitly said yes to cancelling this specific appointment, on its date and time. False in every other case, including when the patient only asked to cancel, was not yet asked, or is replying to a different question.', 'boolean') }}"
           },
           "schema": [
             {
@@ -2047,6 +2056,14 @@
               "id": "new_time",
               "displayName": "new_time",
               "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "confirmed",
+              "displayName": "confirmed",
+              "type": "boolean",
               "required": false,
               "display": true,
               "removed": false
@@ -2132,6 +2149,14 @@
               "required": false,
               "display": true,
               "removed": false
+            },
+            {
+              "id": "confirmed",
+              "displayName": "confirmed",
+              "type": "boolean",
+              "required": false,
+              "display": true,
+              "removed": true
             }
           ],
           "matchingColumns": [],

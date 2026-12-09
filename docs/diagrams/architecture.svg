@@ -752,7 +752,7 @@ rect.c-bg-rect { fill: var(--bg); }
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
           <path data-graph-role="automatic-crossover-underlay" d="M 650 266 L 730 266" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="entry" data-edge-to="process" data-edge-label="per change" data-edge-key="2" data-edge-id="one-run" data-composition-points="650,266;730,266" data-composition-crossover="halo" data-composition-independent="true" d="M 650 266 L 730 266" class="a-emphasis" data-animate="edge" style="--step: 2;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-edge-from="entry" data-edge-to="process" data-edge-label="per message" data-edge-key="2" data-edge-id="one-run" data-composition-points="650,266;730,266" data-composition-crossover="halo" data-composition-independent="true" d="M 650 266 L 730 266" class="a-emphasis" data-animate="edge" style="--step: 2;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
           <path data-graph-role="automatic-crossover-underlay" d="M 880 266 L 960 266" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -985,9 +985,9 @@ rect.c-bg-rect { fill: var(--bg); }
           <rect x="435.8" y="239" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="460" y="249" class="t-edge-security" font-size="8" text-anchor="middle">one path</text>
         </g>
-        <g data-edge-from="entry" data-edge-to="process" data-edge-label="per change" data-edge-key="2" data-edge-id="one-run">
+        <g data-edge-from="entry" data-edge-to="process" data-edge-label="per message" data-edge-key="2" data-edge-id="one-run">
           <rect x="661" y="246" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="690" y="256" class="t-edge-emphasis" font-size="8" text-anchor="middle">per change</text>
+          <text x="690" y="256" class="t-edge-emphasis" font-size="8" text-anchor="middle">per message</text>
         </g>
         <g data-edge-from="process" data-edge-to="agent" data-edge-label="prompt + notes" data-edge-key="3" data-edge-id="to-agent">
           <rect x="881.4" y="246" width="77.2" height="14" rx="3" class="c-mask"/>
