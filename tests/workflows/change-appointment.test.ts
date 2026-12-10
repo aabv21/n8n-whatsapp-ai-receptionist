@@ -27,7 +27,7 @@ const evaluate = (expression: string, nodes: Record<string, unknown>, json: unkn
 
 const business = JSON.parse(readFileSync('business/business.json', 'utf8')) as Business;
 const NOW = '2026-11-03T15:00:00-05:00';
-const request = { action: 'reschedule', phone: ' 570000000001 ', date: '2026-11-05', time: '09:30', new_date: '2026-11-06', new_time: '11:00' };
+const request = { action: 'reschedule', phone: ' 570000000001 ', date: '2026-11-05', time: '09:30', new_date: '2026-11-06', new_time: '11:00', confirmed: true };
 const context = { business, config: { google: { calendar_id: 'cal-1' }, limits: { max_booking_days_ahead: 60 } } };
 const owned: CalendarEventItem = {
   id: 'e1',
@@ -47,9 +47,9 @@ test('the workflow is registered with its own id, and its Code nodes are generat
   }
 });
 
-test('the trigger takes exactly the six string inputs, and no node reads another through item pairing', () => {
+test('the trigger takes exactly the six string inputs and the confirmed boolean, and no node reads another through item pairing', () => {
   const values = (node('Receive change request').parameters.workflowInputs as { values: { name: string; type: string }[] }).values;
-  expect(values).toEqual(['action', 'phone', 'date', 'time', 'new_date', 'new_time'].map((name) => ({ name, type: 'string' })));
+  expect(values).toEqual([...['action', 'phone', 'date', 'time', 'new_date', 'new_time'].map((name) => ({ name, type: 'string' })), { name: 'confirmed', type: 'boolean' }]);
   expect(JSON.stringify(wf)).not.toContain("').item");
 });
 

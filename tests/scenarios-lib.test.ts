@@ -97,10 +97,13 @@ test('the cancellation scenario fails a reply that says the appointment is cance
   expect(checkTurn(turnExpect('cancellation'), reply('No encontré una cita, pero ya la cancelé.', cancelled))).not.toEqual([]);
 });
 
-test('the cancel-and-reschedule scenario books, moves and cancels, each proved by its tool result', () => {
+test('the cancel-and-reschedule scenario books, moves, is asked to confirm the cancel, then cancels on the explicit yes, each proved by its tool result', () => {
   const { turns } = scenario('cancel-and-reschedule');
-  expect(turns.map((t) => t.expect.tool_output?.[0]?.tool)).toEqual(['book_appointment', 'reschedule_appointment', 'cancel_appointment']);
-  expect(turns.every((t) => t.expect.tool_output?.[0]?.equals === true)).toBe(true);
+  expect(turns.map((t) => t.expect.tool_output?.[0]?.tool)).toEqual(['book_appointment', 'reschedule_appointment', undefined, 'cancel_appointment']);
+  expect(turns.filter((t) => t.expect.tool_output).every((t) => t.expect.tool_output?.[0]?.equals === true)).toBe(true);
+  // The request alone must not cancel: the agent asks first, and only the next turn's yes may call the tool.
+  expect(turns[2]?.expect.tools_exclude).toEqual(['cancel_appointment']);
+  expect(turns[3]?.text).toMatch(/^Sí, confirmo/);
 });
 
 test('the booking-limit scenario books up to the example limit, then expects too_many_bookings on the next booking', () => {

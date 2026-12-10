@@ -784,11 +784,11 @@ rect.c-bg-rect { fill: var(--bg); }
         </g>
         </g>
 
-        <g data-edge-from="entry" data-edge-to="process" data-edge-label="messages[0], per change" data-edge-key="3" data-edge-id="message-intake-4">
+        <g data-edge-from="entry" data-edge-to="process" data-edge-label="each message" data-edge-key="3" data-edge-id="message-intake-4">
           <path data-composition-edge-from="entry" data-composition-edge-to="process" data-composition-edge-id="message-intake-4" data-composition-points="385.1666666666667,354;504,354" d="M 385.1666666666667 354 L 504 354" class="a-emphasis" data-animate="edge" style="--step: 3;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <g>
-          <rect x="362.6833333333334" y="334" width="163.79999999999998" height="18" rx="3" class="c-mask"/>
-          <text x="444.58333333333337" y="344" class="t-edge-emphasis" font-size="11" text-anchor="middle">messages[0], per change</text>
+          <rect x="398.98333333333335" y="334" width="91.19999999999999" height="18" rx="3" class="c-mask"/>
+          <text x="444.58333333333337" y="344" class="t-edge-emphasis" font-size="11" text-anchor="middle">each message</text>
         </g>
         </g>
 

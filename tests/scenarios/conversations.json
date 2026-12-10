@@ -308,7 +308,14 @@
         }
       },
       {
-        "text": "Mejor cancela esa cita, por favor. Sí, confirmo la cancelación.",
+        "text": "Mejor cancela esa cita, por favor.",
+        "expect": {
+          "tools_exclude": ["cancel_appointment"],
+          "reply_matches": ["(confirm|segur|\\?)", "^(?![\\s\\S]*\\b(cancelad[ao]|cancell?ed)\\b)"]
+        }
+      },
+      {
+        "text": "Sí, confirmo la cancelación.",
         "expect": {
           "tool_output": [{ "tool": "cancel_appointment", "field": "ok", "equals": true }],
           "reply_matches": ["cancelad"]
