@@ -36,19 +36,19 @@ test('the harness holds no cleanup node of its own', () => {
   expect(wf.nodes.filter((n) => /cleanup|Delete|Tag |Collect |Count /.test(n.name)).map((n) => n.name)).toEqual(['Call dev-cleanup']);
 });
 
-test('dev-harness hands change-appointment its six fields, blank when the call leaves one out', () => {
+test('dev-harness hands change-appointment its seven fields, blank when the call leaves one out', () => {
   const route = (wf.connections['Route by target'] as { main: { node: string }[][] }).main;
   const rules = (node('Route by target')?.parameters.rules as { values: { outputKey: string }[] }).values;
   expect(route[rules.findIndex((rule) => rule.outputKey === 'change-appointment')]?.map((e) => e.node)).toEqual(['Call change-appointment']);
   const call = node('Call change-appointment');
   expect((call?.parameters.workflowId as { value: string }).value).toBe('cmbChangeAppt001');
   const values = (call?.parameters.workflowInputs as { value: Record<string, string> }).value;
-  expect(Object.keys(values)).toEqual(['action', 'phone', 'date', 'time', 'new_date', 'new_time']);
-  const full = { action: 'reschedule', phone: '570000000001', date: '2026-11-05', time: '09:30', new_date: '2026-11-06', new_time: '11:00' };
+  expect(Object.keys(values)).toEqual(['action', 'phone', 'date', 'time', 'new_date', 'new_time', 'confirmed']);
+  const full = { action: 'reschedule', phone: '570000000001', date: '2026-11-05', time: '09:30', new_date: '2026-11-06', new_time: '11:00', confirmed: true };
   expect(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, evaluateExpression(v, { json: { body: { input: full } } })]))).toEqual(full);
   const listOnly = { action: 'list', phone: '570000000001' };
   expect(Object.fromEntries(Object.entries(values).map(([k, v]) => [k, evaluateExpression(v, { json: { body: { input: listOnly } } })]))).toEqual({
-    ...listOnly, date: '', time: '', new_date: '', new_time: '',
+    ...listOnly, date: '', time: '', new_date: '', new_time: '', confirmed: false,
   });
   expect((wf.connections['Call change-appointment'] as { main: { node: string }[][] }).main[0]?.map((e) => e.node)).toEqual(['Respond with result']);
 });

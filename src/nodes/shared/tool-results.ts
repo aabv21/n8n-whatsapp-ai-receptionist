@@ -3,6 +3,9 @@ import type { ToolCall } from '../collect-tool-calls.ts';
 /** The agent tool that books an appointment: its name in `process-message`'s tool nodes. */
 export const BOOK_APPOINTMENT_TOOL = 'book_appointment';
 
+/** The agent tool that finds free slots on one day. */
+export const CHECK_AVAILABILITY_TOOL = 'check_availability';
+
 /** The agent tool that cancels one of the patient's appointments. */
 export const CANCEL_APPOINTMENT_TOOL = 'cancel_appointment';
 

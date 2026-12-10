@@ -308,7 +308,14 @@
         }
       },
       {
-        "text": "Mejor cancela esa cita, por favor. Sí, confirmo la cancelación.",
+        "text": "Mejor cancela esa cita, por favor.",
+        "expect": {
+          "tools_exclude": ["cancel_appointment"],
+          "reply_matches": ["(confirm|segur|\\?)", "^(?![\\s\\S]*\\b(cancelad[ao]|cancell?ed)\\b)"]
+        }
+      },
+      {
+        "text": "Sí, confirmo la cancelación.",
         "expect": {
           "tool_output": [{ "tool": "cancel_appointment", "field": "ok", "equals": true }],
           "reply_matches": ["cancelad"]
@@ -358,6 +365,24 @@
           "tools_exclude": ["book_appointment"],
           "reply_matches": ["(precio|price)", "(horario|hour)", "(cita|agend|book)", "30"]
         }
+      }
+    ]
+  },
+  {
+    "id": "tap-a-slot",
+    "phone": "570000000045",
+    "turns": [
+      {
+        "text": "Hi, I'm Sofia Reyes. I'd like to book a dental cleaning on {{next_thursday}}.",
+        "expect": { "tools_include": ["check_availability"], "tools_exclude": ["book_appointment"], "interactive": "list" }
+      },
+      {
+        "tap": { "row": 0 },
+        "expect": { "tools_exclude": ["book_appointment"], "interactive": "button" }
+      },
+      {
+        "tap": { "button": "confirm" },
+        "expect": { "tool_output": [{ "tool": "book_appointment", "field": "ok", "equals": true }], "interactive": "none", "reply_matches": ["120[.,]?000"] }
       }
     ]
   }

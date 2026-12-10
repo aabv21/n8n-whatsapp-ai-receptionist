@@ -859,7 +859,8 @@
             "name": "={{ $json.body.input.name }}",
             "type": "={{ $json.body.input.type }}",
             "text": "={{ $json.body.input.text }}",
-            "received_at": "={{ $json.body.input.received_at }}"
+            "received_at": "={{ $json.body.input.received_at }}",
+            "reply_id": "={{ $json.body.input.reply_id ?? '' }}"
           },
           "schema": [
             {
@@ -913,6 +914,14 @@
             {
               "id": "received_at",
               "displayName": "received_at",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "reply_id",
+              "displayName": "reply_id",
               "type": "string",
               "required": false,
               "display": true,
@@ -1068,7 +1077,8 @@
             "date": "={{ $json.body.input.date ?? '' }}",
             "time": "={{ $json.body.input.time ?? '' }}",
             "new_date": "={{ $json.body.input.new_date ?? '' }}",
-            "new_time": "={{ $json.body.input.new_time ?? '' }}"
+            "new_time": "={{ $json.body.input.new_time ?? '' }}",
+            "confirmed": "={{ $json.body.input.confirmed === true }}"
           },
           "schema": [
             {
@@ -1115,6 +1125,14 @@
               "id": "new_time",
               "displayName": "new_time",
               "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "confirmed",
+              "displayName": "confirmed",
+              "type": "boolean",
               "required": false,
               "display": true,
               "removed": false

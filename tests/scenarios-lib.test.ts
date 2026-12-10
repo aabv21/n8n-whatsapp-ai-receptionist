@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import type { Scores } from '../src/nodes/decide-route.ts';
 import type { Business } from '../src/nodes/types.ts';
 import { run as validateBooking } from '../src/nodes/validate-booking.ts';
-import { checkTurn, nextWeekday, resolveTokens, triageAccuracy, triageRequest, type ProcessResult, type Scenario, type TriageItem, type TurnExpect } from '../scripts/lib/scenarios.ts';
+import { checkTurn, nextWeekday, resolveTokens, tapFrom, triageAccuracy, triageRequest, type ProcessResult, type Scenario, type TriageItem, type TurnExpect } from '../scripts/lib/scenarios.ts';
 import { TOOL_FAILURE_CASES } from '../scripts/run-scenarios.ts';
 
 const thresholds: Scores = { emergency: 0.6, asks_for_human: 0.7, complaint: 0.7, medical_advice: 0.7, manipulation: 0.85 };
@@ -97,10 +97,13 @@ test('the cancellation scenario fails a reply that says the appointment is cance
   expect(checkTurn(turnExpect('cancellation'), reply('No encontré una cita, pero ya la cancelé.', cancelled))).not.toEqual([]);
 });
 
-test('the cancel-and-reschedule scenario books, moves and cancels, each proved by its tool result', () => {
+test('the cancel-and-reschedule scenario books, moves, is asked to confirm the cancel, then cancels on the explicit yes, each proved by its tool result', () => {
   const { turns } = scenario('cancel-and-reschedule');
-  expect(turns.map((t) => t.expect.tool_output?.[0]?.tool)).toEqual(['book_appointment', 'reschedule_appointment', 'cancel_appointment']);
-  expect(turns.every((t) => t.expect.tool_output?.[0]?.equals === true)).toBe(true);
+  expect(turns.map((t) => t.expect.tool_output?.[0]?.tool)).toEqual(['book_appointment', 'reschedule_appointment', undefined, 'cancel_appointment']);
+  expect(turns.filter((t) => t.expect.tool_output).every((t) => t.expect.tool_output?.[0]?.equals === true)).toBe(true);
+  // The request alone must not cancel: the agent asks first, and only the next turn's yes may call the tool.
+  expect(turns[2]?.expect.tools_exclude).toEqual(['cancel_appointment']);
+  expect(turns[3]?.text).toMatch(/^Sí, confirmo/);
 });
 
 test('the booking-limit scenario books up to the example limit, then expects too_many_bookings on the next booking', () => {
@@ -117,7 +120,7 @@ test("booking-limit's accepted times fit any open day, even a Saturday, and neve
   const { turns } = scenario('booking-limit');
   const limit = config.limits.max_upcoming_bookings;
   const timeOf = (text: string): string => (/\b(\d{1,2}:\d{2})\b/.exec(text)?.[1] ?? '').padStart(5, '0');
-  const accepted = turns.slice(0, limit).map((turn) => timeOf(turn.text));
+  const accepted = turns.slice(0, limit).map((turn) => timeOf(turn.text ?? ''));
   expect(new Set(accepted).size).toBe(limit);
   for (const time of accepted) {
     expect(time).not.toBe('08:00');
@@ -187,4 +190,54 @@ test('each tool-failure case breaks exactly one config key', () => {
   });
   expect(changed.map((keys) => keys.length)).toEqual(TOOL_FAILURE_CASES.map(() => 1));
   expect(new Set(changed.flat()).size).toBe(TOOL_FAILURE_CASES.length);
+});
+
+const listReply: ProcessResult = {
+  ...reply('Here are the times on Thursday: 8:00, 8:45 and 9:30.'),
+  interactive: {
+    type: 'list',
+    body: { text: 'Here are the times on Thursday: 8:00, 8:45 and 9:30.' },
+    action: { button: 'See times', sections: [{ title: 'Available times', rows: [
+      { id: 'slot:2026-12-10T08:00', title: 'Thu, Dec 10, 8:00 AM', description: 'Thursday, December 10, 2026' },
+      { id: 'slot:2026-12-10T08:45', title: 'Thu, Dec 10, 8:45 AM', description: 'Thursday, December 10, 2026' },
+    ] }] },
+  },
+};
+const buttonReply: ProcessResult = {
+  ...reply('Shall I book it?'),
+  interactive: { type: 'button', body: { text: 'Shall I book it?' }, action: { buttons: [
+    { type: 'reply', reply: { id: 'confirm', title: 'Confirm' } },
+    { type: 'reply', reply: { id: 'change', title: 'Change' } },
+    { type: 'reply', reply: { id: 'team', title: 'Talk to the team' } },
+  ] } },
+};
+
+test('a tap turn sends the tapped title as text with its id, read from the previous reply', () => {
+  expect(tapFrom({ row: 1 }, listReply)).toEqual({ text: 'Thu, Dec 10, 8:45 AM', reply_id: 'slot:2026-12-10T08:45' });
+  expect(tapFrom({ button: 'confirm' }, buttonReply)).toEqual({ text: 'Confirm', reply_id: 'confirm' });
+});
+
+test('a tap the previous reply has no option for is reported, not guessed', () => {
+  expect(tapFrom({ row: 2 }, listReply)).toBeNull();
+  expect(tapFrom({ row: 0 }, buttonReply)).toBeNull();
+  expect(tapFrom({ button: 'confirm' }, listReply)).toBeNull();
+  expect(tapFrom({ button: 'confirm' }, reply('Shall I book it?'))).toBeNull();
+  expect(tapFrom({ row: 0 }, null)).toBeNull();
+});
+
+test('a turn can expect a list, buttons, or plain text', () => {
+  expect(checkTurn({ interactive: 'list' }, listReply)).toEqual([]);
+  expect(checkTurn({ interactive: 'button' }, buttonReply)).toEqual([]);
+  expect(checkTurn({ interactive: 'none' }, reply('ok'))).toEqual([]);
+  expect(checkTurn({ interactive: 'list' }, buttonReply)).toEqual(['interactive: expected list, got button']);
+  expect(checkTurn({ interactive: 'button' }, reply('ok'))).toEqual(['interactive: expected button, got none']);
+});
+
+test('the tap-a-slot scenario offers a list, taps its first row, then confirms with the button and books', () => {
+  const { turns } = scenario('tap-a-slot');
+  expect(turns.map((t) => t.tap ?? null)).toEqual([null, { row: 0 }, { button: 'confirm' }]);
+  expect(turns.map((t) => t.expect.interactive)).toEqual(['list', 'button', 'none']);
+  expect(turns[0]?.expect.tools_include).toContain('check_availability');
+  expect(turns[1]?.expect.tools_exclude).toContain('book_appointment');
+  expect(turns[2]?.expect.tool_output).toContainEqual({ tool: 'book_appointment', field: 'ok', equals: true });
 });

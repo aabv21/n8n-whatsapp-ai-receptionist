@@ -231,7 +231,7 @@
       "id": "one-run",
       "from": "entry",
       "to": "process",
-      "label": "per change",
+      "label": "per message",
       "variant": "emphasis"
     },
     {
@@ -349,7 +349,7 @@
       "title": "Message path",
       "items": [
         "Meta signs every webhook; the tunnel forwards one path",
-        "One process-message run per change: dedupe, language, limit, triage, route",
+        "One process-message run per message: dedupe, language, limit, triage, route",
         "Check reply swaps a dose or an unlisted price for a fixed reply",
         "The agent's tools are check-availability, book-appointment, change-appointment and upsert-patient"
       ]
