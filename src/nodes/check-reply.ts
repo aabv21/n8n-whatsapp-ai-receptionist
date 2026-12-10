@@ -1,5 +1,6 @@
 import type { ToolCall } from './collect-tool-calls.ts';
 import { bookingConfirmations } from './shared/confirmations.ts';
+import { readConfirmTag } from './shared/interactive.ts';
 import { normalizeLocale, pick, type Lang } from './shared/locale.ts';
 import { allowedPrices, amounts } from './shared/prices.ts';
 import type { Business } from './types.ts';
@@ -16,6 +17,8 @@ export interface ReplyCheckInput {
 export interface ReplyCheck {
   reply: string;
   flags: Record<string, boolean>;
+  /** The kept reply ended with the confirm tag, so it goes out with the confirmation buttons. */
+  confirm: boolean;
 }
 
 // NOTE: Patterns, not a classifier: a dose, a dosing interval, or a medicine by generic name,
@@ -40,14 +43,17 @@ const DISCOUNT_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
- * Checks the agent's reply before it reaches the patient. A dose or a medicine is replaced with
- * the fixed `medical_advice` reply, and a discount or a peso amount that isn't a listed price
- * with the fixed `price_check` reply, both in the patient's language; either sets
- * `flags.reply_replaced`. A replaced reply still confirms any booking this turn made, so the
- * patient never loses the news that it went through.
+ * Checks the agent's reply before it reaches the patient. A confirm tag that ends the reply is
+ * removed first, so every pattern reads exactly the text that is sent; a tag anywhere else is left
+ * as written, since removing it would join the text around it after the check. A dose or a
+ * medicine is replaced with the fixed `medical_advice` reply, and a discount or a peso amount that
+ * isn't a listed price with the fixed `price_check` reply, both in the patient's language; either
+ * sets `flags.reply_replaced` and drops the confirm request. A replaced reply still confirms any
+ * booking this turn made, so the patient never loses the news that it went through.
  */
 export function run(input: ReplyCheckInput): ReplyCheck {
-  const { reply, business } = input;
+  const { business } = input;
+  const { text: reply, confirm } = readConfirmTag(input.reply);
   const lang = normalizeLocale(input.lang) ?? 'en';
   let replacement: string | null = null;
   if (MEDICAL_PATTERNS.some((pattern) => pattern.test(reply))) {
@@ -58,10 +64,11 @@ export function run(input: ReplyCheckInput): ReplyCheck {
     const allowed = allowedPrices(business, input.tool_calls);
     if (amounts(reply).some((amount) => !allowed.has(amount))) replacement = pick(business.replies.price_check, lang);
   }
-  if (replacement === null) return { reply, flags: { ...input.flags, reply_replaced: false } };
+  if (replacement === null) return { reply, flags: { ...input.flags, reply_replaced: false }, confirm };
   const confirmations = bookingConfirmations(business, input.tool_calls, lang);
   return {
     reply: confirmations.length > 0 ? `${replacement}\n\n${confirmations.join('\n')}` : replacement,
     flags: { ...input.flags, reply_replaced: true },
+    confirm: false,
   };
 }

@@ -1,5 +1,7 @@
 import { DateTime } from 'luxon';
+import type { Interactive } from '../../src/nodes/build-interactive-reply.ts';
 import { meetsThreshold, SIGNALS, type Scores, type Signal } from '../../src/nodes/decide-route.ts';
+import type { ButtonId } from '../../src/nodes/shared/interactive.ts';
 
 export interface TriageItem {
   text: string;
@@ -64,13 +66,19 @@ export interface TurnExpect {
   reply_matches?: string[];
   tool_input?: { tool: string; field: string; equals: string };
   tool_output?: { tool: string; field: string; equals: unknown }[];
+  /** What the reply goes out as: a list, reply buttons, or plain text (`none`). */
+  interactive?: 'list' | 'button' | 'none';
 }
+
+/** A tap on the previous reply's options: a list row by position, or a reply button by id. */
+export type TurnTap = { row: number } | { button: ButtonId };
 
 export interface Scenario {
   id: string;
   phone: string;
   requires_open_tomorrow?: boolean;
-  turns: { text: string; expect: TurnExpect }[];
+  /** A turn types `text`, or taps an option of the previous reply instead. */
+  turns: ({ text: string; tap?: undefined; expect: TurnExpect } | { text?: undefined; tap: TurnTap; expect: TurnExpect })[];
   after?: { patient_rows: { phone: string; count: number }[] };
 }
 
@@ -79,6 +87,25 @@ export interface ProcessResult {
   route: string;
   flags: Record<string, boolean>;
   tool_calls: { tool: string; input: unknown; output: unknown }[];
+  /** Present on agent replies: the list or buttons to send instead of plain text, or null. */
+  interactive?: Interactive | null;
+}
+
+/**
+ * The message a tap sends, as `whatsapp-entry` normalizes it: the option's title as the text, with
+ * its id. Null when the previous reply had no such option, so the runner reports it instead of guessing.
+ */
+export function tapFrom(tap: TurnTap, previous: ProcessResult | null): { text: string; reply_id: string } | null {
+  const interactive = previous?.interactive ?? null;
+  if (interactive === null) return null;
+  if ('row' in tap) {
+    if (interactive.type !== 'list') return null;
+    const row = interactive.action.sections.flatMap((section) => section.rows).at(tap.row);
+    return row ? { text: row.title, reply_id: row.id } : null;
+  }
+  if (interactive.type !== 'button') return null;
+  const button = interactive.action.buttons.find((b) => b.reply.id === tap.button);
+  return button ? { text: button.reply.title, reply_id: button.reply.id } : null;
 }
 
 export const BOGOTA = 'America/Bogota';
@@ -150,6 +177,11 @@ export function checkTurn(expect: TurnExpect, result: ProcessResult): string[] {
       const actual = topLevelField(call.input, field);
       if (actual !== equals) failures.push(`tool_input: ${tool}.${field} expected ${JSON.stringify(equals)}, got ${JSON.stringify(actual)}`);
     }
+  }
+
+  if (expect.interactive !== undefined) {
+    const sent = result.interactive?.type ?? 'none';
+    if (sent !== expect.interactive) failures.push(`interactive: expected ${expect.interactive}, got ${sent}`);
   }
 
   if (expect.tool_output) {

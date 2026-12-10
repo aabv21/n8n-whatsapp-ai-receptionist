@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { FREE_SLOT_REASONS } from '../src/nodes/compute-free-slots.ts';
+import { CONFIRM_TAG, readConfirmTag } from '../src/nodes/shared/interactive.ts';
 import { LANGS } from '../src/nodes/shared/locale.ts';
 import { REPLY_KEYS, type Business } from '../src/nodes/types.ts';
 import { CHANGE_REASONS } from '../src/nodes/plan-appointment-change.ts';
@@ -163,4 +164,12 @@ test('the prompt gives the emergency phone when today has no slot, and sends sev
 test('change_notice_hours is 24, matching the knowledge base\'s 24 hours\' notice', () => {
   expect(business.change_notice_hours).toBe(24);
   expect(kb).toMatch(/24 hours' notice/);
+});
+
+test('the prompt asks for the exact confirm tag the reply builder strips, and explains a tapped option', () => {
+  const rule = section('Buttons and lists');
+  expect(rule).toContain(CONFIRM_TAG);
+  expect(readConfirmTag(`Shall I book it?\n${CONFIRM_TAG}`)).toEqual({ text: 'Shall I book it?', confirm: true });
+  for (const text of ['check_availability', 'a booking, a cancellation, or a move', 'very last line', 'TAPPED', 'explicit yes']) expect(rule, text).toContain(text);
+  expect(prompt.indexOf('## Buttons and lists')).toBeLessThan(prompt.indexOf('## Business facts'));
 });

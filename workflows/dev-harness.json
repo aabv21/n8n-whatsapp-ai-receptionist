@@ -859,7 +859,8 @@
             "name": "={{ $json.body.input.name }}",
             "type": "={{ $json.body.input.type }}",
             "text": "={{ $json.body.input.text }}",
-            "received_at": "={{ $json.body.input.received_at }}"
+            "received_at": "={{ $json.body.input.received_at }}",
+            "reply_id": "={{ $json.body.input.reply_id ?? '' }}"
           },
           "schema": [
             {
@@ -913,6 +914,14 @@
             {
               "id": "received_at",
               "displayName": "received_at",
+              "type": "string",
+              "required": false,
+              "display": true,
+              "removed": false
+            },
+            {
+              "id": "reply_id",
+              "displayName": "reply_id",
               "type": "string",
               "required": false,
               "display": true,

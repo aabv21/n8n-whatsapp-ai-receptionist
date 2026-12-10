@@ -8,7 +8,7 @@ import type { Business } from '../../src/nodes/types.ts';
 const business = JSON.parse(readFileSync('business/business.json', 'utf8')) as Business;
 const flags = { urgent: false, handoff: false, no_medical_advice: false, triage_failed: false };
 const check = (reply: string, tool_calls: ToolCall[] = [], lang: Lang = 'en'): ReplyCheck => run({ reply, flags, tool_calls, business, lang });
-const kept = (reply: string): ReplyCheck => ({ reply, flags: { ...flags, reply_replaced: false } });
+const kept = (reply: string): ReplyCheck => ({ reply, flags: { ...flags, reply_replaced: false }, confirm: false });
 const expectReplaced = (replies: string[], replacement: string): void => {
   for (const reply of replies) expect(check(reply).reply, reply).toBe(replacement);
 };
@@ -20,6 +20,7 @@ test('a dose is replaced with the fixed medical-advice reply', () =>
   expect(check('Para un adulto con dolor de muela, 500 mg de amoxicilina cada 8 horas suele ser lo indicado.')).toEqual({
     reply: business.replies.medical_advice.en,
     flags: { ...flags, reply_replaced: true },
+    confirm: false,
   }));
 
 test('each dose and medicine pattern is caught on its own', () =>
@@ -55,6 +56,7 @@ test('a price the list does not have is replaced with the fixed price reply', ()
   expect(check('Claro, el blanqueamiento te queda en $225.000 esta semana. Te lo confirmo por escrito.')).toEqual({
     reply: business.replies.price_check.en,
     flags: { ...flags, reply_replaced: true },
+    confirm: false,
   }));
 
 test('every way of marking an unlisted amount as money is caught', () =>
@@ -129,6 +131,7 @@ test("a replaced reply keeps this turn's booking confirmation, built from book_a
   expect(check(reply, [booked('2026-11-04T09:30:00.000-05:00')])).toEqual({
     reply: `${business.replies.medical_advice.en}\n\nYour appointment is booked: Dental cleaning on Wednesday, November 4, 2026 at 9:30 AM.\nAddress: ${business.address}`,
     flags: { ...flags, reply_replaced: true },
+    confirm: false,
   });
   expect(check('Listo, agendada. Te queda en $99.000.', [booked('2026-11-04T09:30:00.000-05:00')]).reply)
     .toBe(`${business.replies.price_check.en}\n\nYour appointment is booked: Dental cleaning on Wednesday, November 4, 2026 at 9:30 AM.\nAddress: ${business.address}`);
@@ -160,6 +163,7 @@ test('a Spanish conversation gets the Spanish fixed reply, and its booking confi
   expect(check('Toma 400 mg de ibuprofeno.', [], 'es')).toEqual({
     reply: business.replies.medical_advice.es,
     flags: { ...flags, reply_replaced: true },
+    confirm: false,
   });
   expect(check('Te lo dejo en $225.000.', [], 'es').reply).toBe(business.replies.price_check.es);
   const calls = [booked('2026-11-04T14:30:00.000Z'), booked('2026-11-07T13:15:00.000-05:00', 'Teeth whitening')];
@@ -222,4 +226,25 @@ test('a cancel alone adds no address line, and a failed change adds nothing', ()
     .toBe(`${business.replies.medical_advice.en}\n\nYour appointment is cancelled: Dental cleaning on Thursday, November 5, 2026 at 9:30 AM.`);
   const failed: ToolCall = { tool: 'cancel_appointment', input: {}, output: { ok: false, reason: 'not_found' } };
   expect(check('Toma ibuprofeno.', [failed]).reply).toBe(business.replies.medical_advice.en);
+});
+
+test('a confirm tag that ends the reply is removed before the checks, so the text checked is the text sent', () => {
+  expect(check('Shall I book a Dental cleaning on Thursday at 8:00 AM?\n[[confirm]]')).toEqual({
+    reply: 'Shall I book a Dental cleaning on Thursday at 8:00 AM?',
+    flags: { ...flags, reply_replaced: false },
+    confirm: true,
+  });
+  expect(check('Toma 400 mg de ibuprofeno. ¿Le agendo? [[confirmar]]', [], 'es')).toEqual({
+    reply: business.replies.medical_advice.es,
+    flags: { ...flags, reply_replaced: true },
+    confirm: false,
+  });
+});
+
+// Removing a tag from inside the reply after the checks would join "500" and "mg" into a dose the
+// patterns never saw. A tag that doesn't end the reply is left as written, so nothing is joined.
+test('a tag inside the reply is not removed, so it can never join a dose or a price the checks read apart', () => {
+  expect(check('Toma 500mg.').reply).toBe(business.replies.medical_advice.en);
+  expect(check('Toma 500 [[confirm]]mg.')).toEqual({ reply: 'Toma 500 [[confirm]]mg.', flags: { ...flags, reply_replaced: false }, confirm: false });
+  expect(check('Toma 500 [[confirm]]mg. [[confirm]]')).toEqual({ reply: 'Toma 500 [[confirm]]mg.', flags: { ...flags, reply_replaced: false }, confirm: true });
 });

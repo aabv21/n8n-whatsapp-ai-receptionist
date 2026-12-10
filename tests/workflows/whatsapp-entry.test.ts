@@ -53,7 +53,7 @@ test('Mark replied has the successful send as its only input', () => {
       if (branch.some((e) => e.node === 'Mark replied')) edges.push([source, index]);
     });
   }
-  expect(edges).toEqual([['Send WhatsApp reply', 0]]);
+  expect(edges.sort()).toEqual([['Send WhatsApp reply', 0], ['Send interactive reply', 0]]);
 });
 
 // A fixture webhook item as the WhatsApp Trigger emits it: one change, with every message in it.
@@ -144,12 +144,16 @@ function field(value: string, scope: { json: unknown; nodes: Record<string, unkn
   return value.slice(1).replace(/\{\{([\s\S]+?)\}\}/g, (_, body: string) => String(evaluateExpression(`={{${body}}}`, scope)));
 }
 
-function runBatch(item: Record<string, unknown>, failing: { process?: string[]; send?: string[] } = {}): Run {
+function runBatch(
+  item: Record<string, unknown>,
+  failing: { process?: string[]; send?: string[]; interactive?: string[] } = {},
+  replies: Record<string, Record<string, unknown>> = {},
+): Run {
   const log: string[] = [];
   const edge = (name: string, output: number) => (wf.connections[name] as { main: { node: string }[][] }).main[output]?.[0]?.node;
   for (const normalized of normalizeChange(item)) {
     const id = String(normalized.message_id);
-    const nodes = { 'Normalize message': normalized };
+    const nodes: Record<string, unknown> = { 'Receive WhatsApp message': item, 'Normalize message': normalized };
     let current: string | undefined = 'Normalize message';
     let json: Record<string, unknown> = normalized;
     while (current && current !== 'Loop over messages') {
@@ -160,18 +164,31 @@ function runBatch(item: Record<string, unknown>, failing: { process?: string[]; 
           if (failing.process?.includes(id)) {
             output = 1;
             json = { error: 'process-message failed' };
-          } else json = { reply: `reply to ${id}` };
+          } else json = replies[id] ?? { reply: `reply to ${id}` };
+          nodes[current] = json;
           break;
+        case 'Read tapped option':
+          json = evaluateExpression(String(node(current)?.parameters.jsonOutput), { json, nodes }) as Record<string, unknown>;
+          break;
+        case 'Is the reply interactive':
         case 'Is there a reply':
           output = evaluateExpression(readConditionExpression(current), { json, nodes }) ? 0 : 1;
           break;
+        case 'Send interactive reply':
+          if (failing.interactive?.includes(id)) {
+            log.push(`interactive-refused:${id}`);
+            output = 1;
+            json = { error: 'interactive refused' };
+          } else log.push(`send-interactive:${id}`);
+          break;
         case 'Send WhatsApp reply': {
           const to = evaluateExpression(String(node(current)?.parameters.recipientPhoneNumber), { json, nodes });
+          const body = evaluateExpression(String(node(current)?.parameters.textBody), { json, nodes });
           if (failing.send?.includes(id)) {
             log.push(`send-failed:${id}`);
             output = 1;
             json = { error: 'send failed' };
-          } else log.push(`send:${String(to)}:${String(json.reply)}`);
+          } else log.push(`send:${String(to)}:${String(body)}`);
           break;
         }
         case 'Mark replied':
@@ -223,5 +240,32 @@ test("a send that fails alerts and is not marked replied, and the next message's
   expect(log).toEqual([
     'process:m-1', 'send-failed:m-1', 'alert:tool_failure:m-1:whatsapp_entry: send failed',
     'process:m-2', 'send:570000000012:reply to m-2', 'marked:m-2',
+  ]);
+});
+
+test('in a batch, an interactive reply goes out once through the Graph API, and a refused one goes out once as text', () => {
+  const list = { reply: 'times for m-1', interactive: { type: 'list' } };
+  const buttons = { reply: 'confirm m-2', interactive: { type: 'button' } };
+  const { log } = runBatch(
+    change([text('m-1', '570000000011', 'one', '1767225600'), text('m-2', '570000000011', 'two', '1767225601'), text('m-3', '570000000011', 'three', '1767225602')], []),
+    { interactive: ['m-2'] },
+    { 'm-1': list, 'm-2': buttons },
+  );
+  expect(log).toEqual([
+    'process:m-1', 'send-interactive:m-1', 'marked:m-1',
+    'process:m-2', 'interactive-refused:m-2', 'send:570000000011:confirm m-2', 'marked:m-2',
+    'process:m-3', 'send:570000000011:reply to m-3', 'marked:m-3',
+  ]);
+});
+
+test('a tapped list row inside a batch reaches process-message as text, with its id, and its plain-text neighbour is untouched', () => {
+  const tap = { id: 'm-1', from: '570000000011', timestamp: '1767225600', type: 'interactive', interactive: { type: 'list_reply', list_reply: { id: 'slot-1', title: 'Thu, Dec 10, 8:00 AM' } } };
+  const item = change([tap, text('m-2', '570000000011', 'thanks', '1767225601')], []);
+  const read = normalizeChange(item).map(
+    (one) => evaluateExpression(String(node('Read tapped option')?.parameters.jsonOutput), { json: one, nodes: { 'Receive WhatsApp message': item } }) as Record<string, unknown>,
+  );
+  expect(read.map((m) => [m.message_id, m.type, m.text, m.reply_id])).toEqual([
+    ['m-1', 'text', 'Thu, Dec 10, 8:00 AM', 'slot-1'],
+    ['m-2', 'text', 'thanks', ''],
   ]);
 });

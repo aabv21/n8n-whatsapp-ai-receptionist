@@ -1,3 +1,4 @@
+import { stripConfirmTag } from './shared/interactive.ts';
 import { isPositiveInteger } from './shared/limits.ts';
 import { ALERT_REASONS, INVALID_ALERT_COOLDOWN_NOTE, INVALID_TEAM_LOCALE_NOTE, localTime, plain, teamMessages, type AlertReason } from './shared/team-messages.ts';
 
@@ -34,9 +35,11 @@ export function run(input: AlertInput): { subject: string; body: string } {
   const phone = plain(input.phone);
   const recent = (Array.isArray(input.recent_messages) ? input.recent_messages : []).flatMap((entry): string[] => {
     const turn = typeof entry === 'object' && entry !== null ? (entry as { role?: unknown; text?: unknown }) : { role: 'patient', text: entry };
+    const assistant = turn.role === 'assistant';
+    // The agent's memory keeps the confirm tag its buttons came from; the team reads the assistant's text without the tag.
     // Continuation lines are indented so a patient's multi-line message can't pose as a labeled line.
-    const text = plain(turn.text).replace(/\r?\n/g, '\n  ');
-    return text.trim() === '' ? [] : [`${turn.role === 'assistant' ? messages.assistant : messages.patient}: ${text}`];
+    const text = (assistant ? stripConfirmTag(plain(turn.text)) : plain(turn.text)).replace(/\r?\n/g, '\n  ');
+    return text.trim() === '' ? [] : [`${assistant ? messages.assistant : messages.patient}: ${text}`];
   });
   const lines = [
     `${messages.reason}: ${reason}`,

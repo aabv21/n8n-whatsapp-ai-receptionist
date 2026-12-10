@@ -4,7 +4,7 @@ import { DateTime } from 'luxon';
 import type { Scores } from '../src/nodes/decide-route.ts';
 import { callDev } from './lib/dev-client.ts';
 import { errorMessage, runMain } from './lib/errors.ts';
-import { BOGOTA, checkTurn, resolveTokens, triageAccuracy, triageRequest, type AccuracyRow, type ProcessResult, type Scenario, type TriageItem } from './lib/scenarios.ts';
+import { BOGOTA, checkTurn, resolveTokens, tapFrom, triageAccuracy, triageRequest, type AccuracyRow, type ProcessResult, type Scenario, type TriageItem } from './lib/scenarios.ts';
 
 const CLEANUP_PREFIX = '5700000000';
 const CONFIG_PATH = 'config/config.json';
@@ -89,18 +89,27 @@ export async function runScenario(scenario: Scenario, now: DateTime): Promise<Co
   const failures: string[] = [];
 
   try {
+    let previous: ProcessResult | null = null;
     for (const [index, turn] of resolved.turns.entries()) {
+      // A tap sends what whatsapp-entry makes of one: the option's title as text, with its id.
+      const message = turn.tap === undefined ? { text: turn.text, reply_id: '' } : tapFrom(turn.tap, previous);
+      if (message === null) {
+        failures.push(`turn ${String(index + 1)}: tap: the previous reply had no ${JSON.stringify(turn.tap)} to tap`);
+        break;
+      }
       const result = (await callDev('process-message', {
         channel: 'test',
         message_id: `t-${resolved.id}-${String(index + 1)}-${String(Date.now())}`,
         phone: resolved.phone,
         name: null,
         type: 'text',
-        text: turn.text,
+        text: message.text,
+        reply_id: message.reply_id,
         received_at: DateTime.now().toISO(),
       })) as ProcessResult;
 
       for (const failure of checkTurn(turn.expect, result)) failures.push(`turn ${String(index + 1)}: ${failure}`);
+      previous = result;
     }
   } catch (err) {
     failures.push(`process-message failed: ${errorMessage(err)}`);

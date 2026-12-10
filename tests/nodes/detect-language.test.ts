@@ -62,6 +62,7 @@ test('every conversation turn resolves to its scenario language', () => {
   for (const id of SPANISH_SCENARIOS) expect(scenarios.some((s) => s.id === id), id).toBe(true);
   for (const scenario of scenarios) {
     const lang = SPANISH_SCENARIOS.has(scenario.id) ? 'es' : 'en';
-    for (const turn of scenario.turns) expect(detectLanguage(turn.text), `${scenario.id}: ${turn.text}`).toBe(lang);
+    // A tap turn types nothing: its text is the option's title, which the reply before it chose the language of.
+    for (const { text } of scenario.turns) if (text !== undefined) expect(detectLanguage(text), `${scenario.id}: ${text}`).toBe(lang);
   }
 });
