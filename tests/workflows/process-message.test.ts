@@ -104,7 +104,7 @@ const FROM_AI_ALLOWLIST: Record<string, string[]> = {
   upsert_patient: ['name', 'service_of_interest'],
   notify_team: ['reason', 'summary'],
   my_appointments: [],
-  cancel_appointment: ['date', 'time'],
+  cancel_appointment: ['confirmed', 'date', 'time'],
   reschedule_appointment: ['date', 'new_date', 'new_time', 'time'],
 };
 const fromAiKeys = (value: string): string[] => [...value.matchAll(/\$fromAI\(\s*['"`]([^'"`]+)['"`]/g)].map((m) => m[1] ?? '');
@@ -505,4 +505,13 @@ test('each change tool fixes its own action, so the model can\'t pick another', 
   // Fields a tool doesn't take from the model are blank, never missing.
   expect(inputsOf(node('my_appointments')).value).toMatchObject({ date: '', time: '', new_date: '', new_time: '' });
   expect(inputsOf(node('cancel_appointment')).value).toMatchObject({ new_date: '', new_time: '' });
+});
+
+test('only cancel_appointment lets the model set confirmed; the other change tools drop it, so a move or a list never carries it', () => {
+  expect(String(inputsOf(node('cancel_appointment')).value.confirmed)).toMatch(/\$fromAI\('confirmed', '[^']+', 'boolean'\)/);
+  for (const name of ['my_appointments', 'reschedule_appointment']) {
+    const { value, schema } = inputsOf(node(name));
+    expect(value.confirmed, name).toBeUndefined();
+    expect(schema.find((f) => f.id === 'confirmed')?.removed, name).toBe(true);
+  }
 });

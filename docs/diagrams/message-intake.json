@@ -113,7 +113,7 @@
       "from": "entry",
       "to": "process",
       "y": 354,
-      "label": "messages[0], per change",
+      "label": "each message",
       "variant": "emphasis"
     },
     {

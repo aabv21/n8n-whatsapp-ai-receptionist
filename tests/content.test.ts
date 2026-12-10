@@ -104,6 +104,7 @@ test('cancel and reschedule go through the tools, after confirmation, and are cl
     expect(rule, text).toContain(text);
   }
   expect(rule).toMatch(/confirm/i);
+  expect(rule).toMatch(/confirmed to true[^.]*explicit yes/i);
 });
 test('a suppressed alert is never presented as a forwarded request', () => {
   const errors = section('Tool errors');

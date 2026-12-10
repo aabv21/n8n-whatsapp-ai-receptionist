@@ -9,6 +9,7 @@ export const CHANGE_ACTIONS = ['list', 'cancel', 'reschedule'] as const;
 export const CHANGE_REASONS = [
   'invalid_action',
   'missing_field',
+  'not_confirmed',
   'invalid_datetime',
   'closed',
   'outside_hours',
@@ -37,6 +38,8 @@ export interface ChangeInput {
   time: string;
   new_date: string;
   new_time: string;
+  /** Set by the model, and only a cancel reads it: true once the patient explicitly said yes to cancelling this appointment. */
+  confirmed?: boolean;
   now: string;
   business: Business;
   max_booking_days_ahead: number;
@@ -134,6 +137,8 @@ export function run(input: ChangeInput): ChangePlan {
   const newDate = text(input.new_date);
   const newTime = text(input.new_time);
   if (!phone) return { ok: false, reason: 'missing_field' };
+  // Only a literal true counts, so a missing, blank or stringly-typed flag never cancels. Reschedule keeps the prompt-only rule.
+  if (action === 'cancel' && input.confirmed !== true) return { ok: false, reason: 'not_confirmed' };
 
   let target: DateTime | null = null;
   if (action !== 'list') {

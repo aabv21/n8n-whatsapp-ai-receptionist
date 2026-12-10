@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isClosedRejected, isPastDateRejected, isRetentionSuccess } from '../scripts/check-dev-response.ts';
+import { isClosedRejected, isNotConfirmedRejected, isPastDateRejected, isRetentionSuccess } from '../scripts/check-dev-response.ts';
 
 describe('isRetentionSuccess', () => {
   it('accepts the exact shape the Postgres node synthesizes for a DELETE with nothing to return', () => {
@@ -76,5 +76,18 @@ describe('isClosedRejected', () => {
     expect(isClosedRejected(null)).toBe(false);
     expect(isClosedRejected([])).toBe(false);
     expect(isClosedRejected('closed')).toBe(false);
+  });
+});
+
+describe('isNotConfirmedRejected', () => {
+  it('accepts exactly the refusal of a cancel without confirmed', () => {
+    expect(isNotConfirmedRejected({ ok: false, reason: 'not_confirmed' })).toBe(true);
+  });
+
+  it('rejects another reason, a success, an extra key and a non-object', () => {
+    expect(isNotConfirmedRejected({ ok: false, reason: 'closed' })).toBe(false);
+    expect(isNotConfirmedRejected({ ok: true, reason: 'not_confirmed' })).toBe(false);
+    expect(isNotConfirmedRejected({ ok: false, reason: 'not_confirmed', extra: 1 })).toBe(false);
+    expect(isNotConfirmedRejected(null)).toBe(false);
   });
 });

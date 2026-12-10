@@ -40,6 +40,17 @@ export function isClosedRejected(result: unknown): result is { ok: false; reason
   return r.ok === false && r.reason === 'closed';
 }
 
+/**
+ * True only when `result` is exactly `{ ok: false, reason: 'not_confirmed' }`: a cancel whose `confirmed`
+ * flag is missing is refused by the generated `Check change request` node before any Calendar call.
+ */
+export function isNotConfirmedRejected(result: unknown): result is { ok: false; reason: 'not_confirmed' } {
+  if (typeof result !== 'object' || result === null) return false;
+  if (Object.keys(result).length !== 2) return false;
+  const r = result as Record<string, unknown>;
+  return r.ok === false && r.reason === 'not_confirmed';
+}
+
 const CHECKS: readonly { target: string; input: unknown; isExpected: (result: unknown) => boolean }[] = [
   { target: 'retention', input: {}, isExpected: isRetentionSuccess },
   { target: 'check-availability', input: { date: '2020-01-06', phone: '570000000001' }, isExpected: isPastDateRejected },
@@ -48,6 +59,12 @@ const CHECKS: readonly { target: string; input: unknown; isExpected: (result: un
     // 2020-01-05 was a Sunday, and the closed check comes before the past check.
     input: { action: 'reschedule', phone: '570000000001', date: '2020-01-06', time: '09:30', new_date: '2020-01-05', new_time: '09:30' },
     isExpected: isClosedRejected,
+  },
+  {
+    target: 'change-appointment',
+    // A cancel without confirmed true is refused before any Calendar call.
+    input: { action: 'cancel', phone: '570000000001', date: '2020-01-06', time: '09:30' },
+    isExpected: isNotConfirmedRejected,
   },
 ];
 
