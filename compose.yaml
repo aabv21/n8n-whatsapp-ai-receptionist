@@ -72,7 +72,7 @@ services:
 
   ngrok:
     profiles: [tunnel]
-    image: ngrok/ngrok:3.39.13-alpine@sha256:a51a7637a70be573615b01852af0419c4ab9dc857601b3d61ea2a082be3ec0d3
+    image: ngrok/ngrok:3.39.15-alpine@sha256:df6d9eef9bf930e727bf39d305f6eafb4311eef56e78b371978a10da1f90d126
     security_opt:
       - no-new-privileges:true
     # Captured requests (ngrok's own inspection UI/API) hold patient messages and signed headers
