@@ -94,9 +94,19 @@ jobs:
       - run: pnpm run setup
       - run: node scripts/check-db.ts
       - run: node scripts/check-dev-response.ts
+      # Nothing above starts compose.queue.yaml, and Dependabot bumps its Redis image. The switch
+      # recreates n8n, so the call waits the 15 s AGENTS.md asks for after any n8n restart.
+      - name: Queue mode
+        env:
+          COMPOSE_FILE: compose.yaml:compose.queue.yaml
+        run: |
+          docker compose up -d --wait --scale n8n-worker=2
+          sleep 15
+          node scripts/check-dev-response.ts
+          docker compose logs n8n-worker | grep -c 'Worker finished execution'
       - name: Logs on failure
         if: failure()
-        run: docker compose logs n8n postgres
+        run: docker compose -f compose.yaml -f compose.queue.yaml logs n8n postgres redis n8n-worker
       - name: Tear down
         if: always()
-        run: docker compose down -v
+        run: docker compose -f compose.yaml -f compose.queue.yaml down -v
