@@ -2,7 +2,7 @@ name: cumbident-whatsapp
 
 services:
   postgres:
-    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -72,7 +72,7 @@ services:
 
   ngrok:
     profiles: [tunnel]
-    image: ngrok/ngrok:3.39.15-alpine@sha256:df6d9eef9bf930e727bf39d305f6eafb4311eef56e78b371978a10da1f90d126
+    image: ngrok/ngrok:3.39.16-alpine@sha256:b648e36e9c2211c12a3460280e5e8b1d5c0c04b40acdf3bd62cbe864e006b64b
     security_opt:
       - no-new-privileges:true
     # Captured requests (ngrok's own inspection UI/API) hold patient messages and signed headers
